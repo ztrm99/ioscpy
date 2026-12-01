@@ -1,9 +1,9 @@
 # Architecture
 
 ioscpy consists of two halves connected over a USB forwarded socket: a host on
-macOS and a set of components on the device.
+macOS, Linux, or Windows and a set of components on the device.
 
-## Host (macOS, Rust)
+## Host (Rust)
 
 The host is a single `ioscpy` binary. It discovers attached devices, manages the USB
 forwarding, implements the wire protocol, renders the screen, and forwards input. Its
@@ -15,6 +15,10 @@ modules correspond to distinct responsibilities:
 - `health`: connection state and the capability report.
 - `video`, `window`, `input`, `keyboard`, `clipboard`: the interactive session,
   layered on top of the transport.
+
+H.264 decode uses VideoToolbox on macOS (native shim in `h264_decoder.m`). On Linux
+and Windows the host decodes with openh264 and converts YUV to BGRA for the render
+path.
 
 ## Device (iOS, Theos)
 

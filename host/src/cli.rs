@@ -7,8 +7,9 @@ use clap::Parser;
 #[command(
     name = "ioscpy",
     version,
-    about = "Mirror and control a jailbroken iPhone from macOS over USB",
-    long_about = "ioscpy mirrors and controls a jailbroken iPhone from macOS over USB.\n\
+    about = "Mirror and control a jailbroken iPhone over USB",
+    long_about = "ioscpy mirrors and controls a jailbroken iPhone from a host on macOS, Linux, or Windows.\n\
+                  H.264 decode uses VideoToolbox on macOS and openh264 elsewhere.\n\
                   Run with no arguments to auto-connect the single attached device.\n\
                   All core features (screen, mouse, keyboard, clipboard, shortcuts,\n\
                   orientation, reconnect) are enabled by default."

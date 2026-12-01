@@ -6,15 +6,11 @@
 
 mod cli;
 mod clipboard;
-mod config;
 mod device;
 mod h264;
 mod health;
 mod input;
-mod installer;
-mod keyboard;
 mod logging;
-mod mouse;
 mod platform;
 mod protocol;
 mod record;
@@ -273,18 +269,24 @@ fn run_connection_loop(
             protocol::VIDEO_CODEC_MJPEG
         };
 
-        // Only hide the device keyboard if asked and the tweak can do it.
-        let suppress_keyboard = cli.no_keyboard && ack.capabilities.keyboard;
+        // Only hide the device keyboard if asked and the tweak advertises
+        // keyboard_suppression (iOS 16+ GraphicsServices path).
+        let suppress_keyboard = cli.no_keyboard && ack.capabilities.keyboard_suppression;
+        if cli.no_keyboard && !ack.capabilities.keyboard_suppression {
+            warn!("--no-keyboard ignored: device does not advertise keyboard_suppression");
+        }
 
         match health::run_session(
             stream,
-            stop.clone(),
-            frame_sink.clone(),
-            input_rx.as_ref(),
-            clip_in.as_ref(),
-            codec,
-            suppress_keyboard,
-            record_path,
+            health::SessionParams {
+                stop: stop.clone(),
+                frame_sink: frame_sink.clone(),
+                input_rx: input_rx.as_ref(),
+                clip_in: clip_in.as_ref(),
+                codec,
+                suppress_keyboard,
+                record: record_path,
+            },
         )? {
             health::SessionEnd::Quit => break,
             health::SessionEnd::Lost => {
@@ -350,13 +352,15 @@ fn cmd_snapshot(cli: &Cli, port: u16, path: &str) -> Result<()> {
             if let Some((w, h, _, jpeg)) = protocol::parse_video_payload(&frame.payload) {
                 std::fs::write(path, jpeg).with_context(|| format!("could not write {path}"))?;
                 println!("saved {w}x{h} frame ({} bytes) to {path}", jpeg.len());
-                let _ = protocol::write_frame(
+                if let Err(e) = protocol::write_frame(
                     &mut stream,
                     protocol::MessageType::StopStream,
                     protocol::CHANNEL_CONTROL,
                     0,
                     &[],
-                );
+                ) {
+                    debug!("could not send StopStream after snapshot: {e}");
+                }
                 return Ok(());
             }
         }
@@ -397,13 +401,13 @@ fn cmd_bench(cli: &Cli, port: u16, secs: u64) -> Result<()> {
         &[codec],
     )?;
     // Ask for a keyframe so H.264 decodes from the first frame.
-    let _ = protocol::write_frame(
+    protocol::write_frame(
         &mut stream,
         protocol::MessageType::RequestKeyframe,
         protocol::CHANNEL_CONTROL,
         0,
         &[],
-    );
+    )?;
 
     let start = Instant::now();
     let window = Duration::from_secs(secs);
@@ -452,13 +456,15 @@ fn cmd_bench(cli: &Cli, port: u16, secs: u64) -> Result<()> {
             }
         }
     }
-    let _ = protocol::write_frame(
+    if let Err(e) = protocol::write_frame(
         &mut stream,
         protocol::MessageType::StopStream,
         protocol::CHANNEL_CONTROL,
         0,
         &[],
-    );
+    ) {
+        debug!("could not send StopStream after bench: {e}");
+    }
 
     let elapsed = start.elapsed().as_secs_f64();
     let n = frames.max(1) as f64;

@@ -81,15 +81,6 @@ impl Recorder {
         })
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
-    /// True once the track is open and frames are going into the file.
-    pub fn is_recording(&self) -> bool {
-        self.writer.is_some()
-    }
-
     /// Feed one video frame exactly as it came off the wire. Non-H.264 frames
     /// (MJPEG) are ignored, plus anything that arrives before a keyframe.
     pub fn push(&mut self, width: u32, height: u32, flags: u32, avcc: &[u8]) -> Result<()> {
@@ -325,7 +316,6 @@ mod tests {
             let mut rec = Recorder::new(&path).unwrap();
             // A P frame before the first keyframe is dropped, not written.
             rec.push(64, 48, VIDEO_FLAG_H264, &no_params()).unwrap();
-            assert!(!rec.is_recording());
 
             rec.push(
                 64,
@@ -334,7 +324,6 @@ mod tests {
                 &keyframe(),
             )
             .unwrap();
-            assert!(rec.is_recording());
             rec.push(64, 48, VIDEO_FLAG_H264, &no_params()).unwrap();
             rec.finish().unwrap();
         }

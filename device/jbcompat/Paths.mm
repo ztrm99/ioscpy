@@ -9,6 +9,18 @@
 // the prefix is just that path with the trailing /usr/bin/<tool> stripped. Works
 // on rootless (/var/jb), rootful (""), and roothide (random prefix) with no
 // special cases, since dpkg already put us under the right prefix.
+//
+// Manual verification of IOSPYJBPrefix() resolution order (no XCTest here):
+//   1. Cache hit — return cached NSString (set on first successful resolution).
+//   2. Own executable path — strip trailing "/usr/bin/<name>"; if
+//      "<prefix>/usr/bin/ioscpyd" exists, use that prefix ("/" → rootful "").
+//   3. JBROOT environment — if the path exists, use it ("/" → "").
+//   4. "/var/jb" exists on disk → prefix "/var/jb" (rootless).
+//   5. Else → rootful "" (paths are rooted at "/").
+//
+// Layout (IOSPYDetectLayout) after prefix — see Detect.mm:
+//   prefix == "/var/jb" → rootless; non-empty other → roothide; empty + substrate
+//   hints → rootful; else unknown.
 static NSString *prefixFromOwnPath(void) {
     char buf[PATH_MAX];
     uint32_t size = sizeof(buf);

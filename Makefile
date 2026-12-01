@@ -2,7 +2,7 @@
 # Author: Lautaro Villarreal Culic' (https://lautarovculic.com)
 
 .PHONY: all host host-release install install-host uninstall-host device device-rootless \
-        device-rootful device-roothide release repo clean fmt clippy test help
+        device-rootful device-roothide release release-all repo clean fmt clippy test help
 
 PREFIX ?= /usr/local
 
@@ -64,6 +64,8 @@ repo:
 ## Combined
 release: host-release device-rootless device-rootful
 
+release-all: release device-roothide
+
 clean:
 	cd host && cargo clean || true
 	cd device && $(MAKE) clean || true
@@ -76,6 +78,7 @@ help:
 	@echo "  make device-rootless   build rootless .deb (/var/jb)"
 	@echo "  make device-rootful    build rootful .deb (/)"
 	@echo "  make repo              build the Sileo/Zebra repo from the .deb"
-	@echo "  make release           host-release + both device variants"
+	@echo "  make release           host-release + rootless + rootful .debs"
+	@echo "  make release-all       release + roothide .deb (roothide Theos fork)"
 	@echo "  make fmt|clippy|test   host lint/test"
 	@echo "  make clean             clean host + device"

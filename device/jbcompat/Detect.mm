@@ -3,6 +3,8 @@
 
 #import <sys/sysctl.h>
 
+// See README.md and the comment block in Paths.mm for prefix order and how to
+// confirm with `ioscpyctl capabilities`.
 IOSPYLayout IOSPYDetectLayout(void) {
     NSFileManager *fm = [NSFileManager defaultManager];
     NSString *prefix = IOSPYJBPrefix();
@@ -78,4 +80,15 @@ NSString *IOSPYSystemVersion(void) {
     NSOperatingSystemVersion os = [[NSProcessInfo processInfo] operatingSystemVersion];
     return [NSString stringWithFormat:@"%ld.%ld.%ld",
                                       (long)os.majorVersion, (long)os.minorVersion, (long)os.patchVersion];
+}
+
+NSInteger IOSPYSystemMajorVersion(void) {
+    NSString *v = IOSPYSystemVersion();
+    NSInteger major = 0;
+    NSScanner *scan = [NSScanner scannerWithString:v];
+    [scan scanInteger:&major];
+    if (major > 0) {
+        return major;
+    }
+    return (NSInteger)[[NSProcessInfo processInfo] operatingSystemVersion].majorVersion;
 }

@@ -1,8 +1,8 @@
 Package: com.ioscpy.device
 Name: ioscpy
 Version: 0.1.5
-Architecture: iphoneos-arm
-Description: Mirror and control this device from macOS over USB.
+Architecture: iphoneos-arm64
+Description: Mirror and control this device from a macOS, Linux, or Windows host over USB.
 Maintainer: Lautaro Villarreal Culic' <lautaro@lautarovculic.com>
 Author: Lautaro Villarreal Culic' <lautaro@lautarovculic.com>
 Section: Tweaks

@@ -4,6 +4,10 @@ fn main() {
     // never gets keyboard events, Cmd shortcuts especially.
     #[cfg(target_os = "macos")]
     {
+        // The objc crate's msg_send! macros use #[cfg(feature = "cargo-clippy")];
+        // declare it so check-cfg does not fail under clippy -D warnings.
+        println!("cargo:rustc-check-cfg=cfg(feature, values(\"cargo-clippy\"))");
+
         let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();
         println!("cargo:rustc-link-arg=-Wl,-sectcreate,__TEXT,__info_plist,{dir}/Info.plist");
         println!("cargo:rerun-if-changed=Info.plist");

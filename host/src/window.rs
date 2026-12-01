@@ -104,7 +104,7 @@ fn apply_remote_clipboard(text: &str, clip: &Arc<Mutex<ClipState>>) {
         return;
     }
     let h = clipboard::hash_text(text);
-    let mut st = clip.lock().unwrap();
+    let mut st = clip.lock().unwrap_or_else(|e| e.into_inner());
     if st.last_synced_hash == Some(h) {
         return; // already have it
     }
@@ -116,7 +116,7 @@ fn apply_remote_clipboard(text: &str, clip: &Arc<Mutex<ClipState>>) {
 fn poll_clipboard(tx: &Sender<InputFrame>, clip: &Arc<Mutex<ClipState>>) {
     let cc = clipboard::change_count();
     {
-        let mut st = clip.lock().unwrap();
+        let mut st = clip.lock().unwrap_or_else(|e| e.into_inner());
         if cc == st.last_change_count {
             return;
         }
@@ -128,7 +128,7 @@ fn poll_clipboard(tx: &Sender<InputFrame>, clip: &Arc<Mutex<ClipState>>) {
     };
     let h = clipboard::hash_text(&text);
     {
-        let mut st = clip.lock().unwrap();
+        let mut st = clip.lock().unwrap_or_else(|e| e.into_inner());
         if st.last_synced_hash == Some(h) {
             return; // already in sync (our own paste / device echo)
         }
@@ -652,7 +652,7 @@ pub fn run_window(
     let mut scale_scratch: Vec<u32> = Vec::new();
     while window.is_open() && !stop.load(Ordering::Relaxed) {
         // Take the newest decoded frame, dropping any older one.
-        if let Some(decoded) = frames.lock().unwrap().take() {
+        if let Some(decoded) = frames.lock().unwrap_or_else(|e| e.into_inner()).take() {
             current = decoded;
             dirty = true;
         }
@@ -860,7 +860,7 @@ fn send_touch(tx: &Sender<InputFrame>, phase: TouchPhase, x: f32, y: f32) {
 fn wait_for_first_frame(frames: &FrameSlot, stop: &Arc<AtomicBool>) -> Option<DecodedFrame> {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
-        if let Some(decoded) = frames.lock().unwrap().take() {
+        if let Some(decoded) = frames.lock().unwrap_or_else(|e| e.into_inner()).take() {
             return Some(decoded);
         }
         std::thread::sleep(Duration::from_millis(20));

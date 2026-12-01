@@ -198,6 +198,8 @@ in an `AUTHENTICATE` frame before any privileged message is honored (see below).
     "input_backends": ["iohid"],
     "clipboard": true,
     "keyboard": true,
+    "keyboard_suppression": true,
+    "clipboard_paste_prompt_bypass": true,
     "orientation": false
   }
 }
@@ -205,9 +207,19 @@ in an `AUTHENTICATE` frame before any privileged message is honored (see below).
 
 Capabilities reflect what is wired up at that moment, not a target state, and the
 host must not assume a capability that is absent. The tweak dependent entries
-(`stream_backends`, `input_backends`, `clipboard`, `keyboard`) are populated only
-while the `ioscpyhook` tweak is attached. Before that they are empty or false, and
-the host warns. `stream_backends` lists the preferred codec first (`h264`).
+(`stream_backends`, `input_backends`, `clipboard`, `keyboard`,
+`keyboard_suppression`, `clipboard_paste_prompt_bypass`) are populated only while
+the `ioscpyhook` tweak is attached. Before that they are empty or false, and the
+host warns. `stream_backends` lists the preferred codec first (`h264`).
+
+`clipboard` and `keyboard` mean basic pasteboard sync and HID / `KEYBOARD_MODE`
+routing when the tweak is connected. They do not promise fragile private-hook
+behavior. `keyboard_suppression` is true only on iOS 16+ with the tweak attached
+(GraphicsServices soft-keyboard hide may still be absent at runtime; the tweak logs
+once if suppression is requested but unavailable). `clipboard_paste_prompt_bypass`
+is true only on iOS 16+ with the tweak attached (cross-app paste confirmation); on
+earlier iOS releases clipboard sync still works but the blocking prompt is not
+bypassed automatically.
 
 ### AUTHENTICATE (host to daemon), UTF-8
 

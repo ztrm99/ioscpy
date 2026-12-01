@@ -1,0 +1,58 @@
+# Host crate CI: fmt, clippy (-D warnings), and tests on macOS and Linux.
+# Windows is build+test only when deps are available; skipped in the matrix below
+# because nasm/USB tooling on windows-latest is fragile without extra setup.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  host:
+    name: host (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+          - os: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config nasm \
+            libxkbcommon-dev libwayland-dev libxcb1-dev libxkbcommon-x11-dev
+
+      - name: cargo fmt --check
+        run: cargo fmt --check --manifest-path host/Cargo.toml
+
+      - name: cargo clippy
+        run: cargo clippy --manifest-path host/Cargo.toml --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test --manifest-path host/Cargo.toml
+
+  # Optional Windows job — enable when a maintained nasm + usbmux path exists in CI.
+  # host-windows:
+  #   runs-on: windows-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: dtolnay/rust-toolchain@stable
+  #     - run: cargo test --manifest-path host/Cargo.toml

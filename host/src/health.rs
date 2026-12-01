@@ -42,6 +42,11 @@ pub fn print_capabilities(ack: &HelloAck) {
         on_off(c.keyboard),
         on_off(c.orientation),
     );
+    println!(
+        "  kb suppress {}    paste bypass {}",
+        on_off(c.keyboard_suppression),
+        on_off(c.clipboard_paste_prompt_bypass),
+    );
 }
 
 /// How a session ended.
@@ -50,6 +55,17 @@ pub enum SessionEnd {
     Quit,
     /// The link dropped; the caller should try to reconnect.
     Lost,
+}
+
+/// Arguments for [`run_session`], grouped so the session entry point stays readable.
+pub struct SessionParams<'a> {
+    pub stop: Arc<AtomicBool>,
+    pub frame_sink: Option<FrameSlot>,
+    pub input_rx: Option<&'a Receiver<InputFrame>>,
+    pub clip_in: Option<&'a Sender<String>>,
+    pub codec: u8,
+    pub suppress_keyboard: bool,
+    pub record: Option<PathBuf>,
 }
 
 enum Incoming {
@@ -62,16 +78,17 @@ enum Incoming {
 ///
 /// A separate thread does the blocking reads while this thread drives the keepalive
 /// and watches the pong deadline, so a silently dead peer still gets noticed.
-pub fn run_session(
-    stream: TcpStream,
-    stop: Arc<AtomicBool>,
-    frame_sink: Option<FrameSlot>,
-    input_rx: Option<&Receiver<InputFrame>>,
-    clip_in: Option<&Sender<String>>,
-    codec: u8,
-    suppress_keyboard: bool,
-    record: Option<PathBuf>,
-) -> Result<SessionEnd> {
+pub fn run_session(stream: TcpStream, params: SessionParams<'_>) -> Result<SessionEnd> {
+    let SessionParams {
+        stop,
+        frame_sink,
+        input_rx,
+        clip_in,
+        codec,
+        suppress_keyboard,
+        record,
+    } = params;
+
     stream.set_read_timeout(None).ok();
     let mut writer = stream.try_clone().context("clone control stream")?;
     let mut reader = stream.try_clone().context("clone control stream")?;
@@ -79,25 +96,27 @@ pub fn run_session(
     // Ask the daemon to start streaming once we have somewhere to show it. The
     // one-byte payload picks the codec.
     if frame_sink.is_some() {
-        let _ = protocol::write_frame(
+        protocol::write_frame(
             &mut writer,
             MessageType::StartStream,
             CHANNEL_CONTROL,
             0,
             &[codec],
-        );
+        )
+        .context("could not start the video stream")?;
     }
 
     // Hide the device's software keyboard for this session if asked. The device
     // also restores it on disconnect, so it can't get stuck hidden.
     if suppress_keyboard {
-        let _ = protocol::write_frame(
+        protocol::write_frame(
             &mut writer,
             MessageType::KeyboardMode,
             CHANNEL_CONTROL,
             0,
             &protocol::encode_keyboard_mode(true),
-        );
+        )
+        .context("could not hide the device keyboard")?;
     }
 
     // Counts video frames so the main loop can tell if the stream stalls.
@@ -169,7 +188,7 @@ pub fn run_session(
                                     let turns =
                                         video::upright_turns(protocol::video_orientation(flags));
                                     let f = video::rotate_cw(f, turns);
-                                    *slot.lock().unwrap() = Some(f);
+                                    *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(f);
                                 }
                             }
                         }
@@ -287,7 +306,7 @@ pub fn run_session(
                 Some(MessageType::ClipboardChanged) => {
                     // [flags:u8][utf8]; hand the text to the window thread, which
                     // owns the pasteboard and sync bookkeeping (and the main thread).
-                    if let (Some(tx), true) = (clip_in, frame.payload.len() >= 1) {
+                    if let (Some(tx), true) = (clip_in, !frame.payload.is_empty()) {
                         let text = String::from_utf8_lossy(&frame.payload[1..]).into_owned();
                         let _ = tx.send(text);
                     }
@@ -308,13 +327,15 @@ pub fn run_session(
     // Restore the device keyboard if we hid it. Best-effort: the device also
     // restores on disconnect, so a failed write here is harmless.
     if suppress_keyboard {
-        let _ = protocol::write_frame(
+        if let Err(e) = protocol::write_frame(
             &mut writer,
             MessageType::KeyboardMode,
             CHANNEL_CONTROL,
             0,
             &protocol::encode_keyboard_mode(false),
-        );
+        ) {
+            crate::debug!("could not restore device keyboard: {e}");
+        }
     }
 
     // Unblock the reader thread and join it before returning.

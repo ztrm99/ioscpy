@@ -31,12 +31,15 @@ void IOSPYKeyboardSuppressionInit(void) {
         // The hardware-keyboard mode that hides the software keyboard is iOS 16+.
         NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
         if (v.majorVersion < 16) {
-            return; // iOS 15 and earlier: nothing to do
+            NSLog(@"[ioscpyhook] software keyboard suppression unavailable (requires iOS 16+)");
+            return;
         }
         void *gs = dlopen("/System/Library/PrivateFrameworks/GraphicsServices.framework/"
                           "GraphicsServices",
                           RTLD_LAZY);
         if (!gs) {
+            NSLog(@"[ioscpyhook] software keyboard suppression unavailable "
+                  @"(GraphicsServices load failed)");
             return;
         }
         sSet3 = (void (*)(Boolean, uint8_t, uint8_t))dlsym(
@@ -48,12 +51,28 @@ void IOSPYKeyboardSuppressionInit(void) {
         if (gAvailable) {
             gActive = NO;
             gPriorAttached = NO;
+        } else {
+            NSLog(@"[ioscpyhook] software keyboard suppression unavailable "
+                  @"(GraphicsServices symbols missing)");
         }
     });
 }
 
+BOOL IOSPYKeyboardSuppressionAvailable(void) {
+    return gAvailable;
+}
+
 void IOSPYSetKeyboardSuppressed(BOOL on) {
-    if (!gAvailable || on == gActive) {
+    if (!gAvailable) {
+        if (on) {
+            static dispatch_once_t once;
+            dispatch_once(&once, ^{
+                NSLog(@"[ioscpyhook] KEYBOARD_MODE suppress ignored (feature unavailable)");
+            });
+        }
+        return;
+    }
+    if (on == gActive) {
         return;
     }
     if (on) {

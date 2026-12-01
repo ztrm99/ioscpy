@@ -226,7 +226,7 @@ pub fn read_frame<R: Read>(r: &mut R) -> Result<Frame, ProtocolError> {
 // Handshake and capability payloads. JSON, since they're low frequency.
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Hello {
     pub role: &'static str,
     pub host_version: String,
@@ -234,7 +234,7 @@ pub struct Hello {
     pub nonce: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[allow(dead_code)]
 pub struct HelloAck {
     pub daemon_version: String,
@@ -245,7 +245,7 @@ pub struct HelloAck {
 
 /// What the daemon says it can do, sent at handshake. The host picks backends
 /// from this and assumes nothing that isn't advertised.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Capabilities {
     pub ios_version: String,
     pub device_model: String,
@@ -264,6 +264,12 @@ pub struct Capabilities {
     pub clipboard: bool,
     #[serde(default)]
     pub keyboard: bool,
+    /// Hide the on-screen keyboard via GraphicsServices (iOS 16+, tweak attached).
+    #[serde(default)]
+    pub keyboard_suppression: bool,
+    /// Auto-approve the "would like to paste from" prompt (iOS 16+, tweak attached).
+    #[serde(default)]
+    pub clipboard_paste_prompt_bypass: bool,
     #[serde(default)]
     pub orientation: bool,
 }
@@ -478,7 +484,142 @@ pub fn handshake<S: Read + Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
+    use std::io::{Cursor, Read, Write};
+
+    fn sample_capabilities() -> Capabilities {
+        Capabilities {
+            ios_version: "17.0".to_string(),
+            device_model: "iPhone15,3".to_string(),
+            jailbreak_layout: "rootless".to_string(),
+            jb_prefix: "/var/jb".to_string(),
+            injection_framework: "ellekit".to_string(),
+            daemon_uid: 501,
+            stream_backends: vec!["h264".into(), "mjpeg".into()],
+            input_backends: vec!["tweak".into()],
+            clipboard: true,
+            keyboard: true,
+            keyboard_suppression: true,
+            clipboard_paste_prompt_bypass: false,
+            orientation: true,
+        }
+    }
+
+    #[test]
+    fn hello_json_fields() {
+        let hello = Hello {
+            role: "host",
+            host_version: "0.1.0".into(),
+            protocol_version: PROTOCOL_VERSION,
+            nonce: "deadbeef".into(),
+        };
+        let j: serde_json::Value =
+            serde_json::from_slice(&serde_json::to_vec(&hello).unwrap()).unwrap();
+        assert_eq!(j["role"], "host");
+        assert_eq!(j["host_version"], "0.1.0");
+        assert_eq!(j["protocol_version"], PROTOCOL_VERSION);
+        assert_eq!(j["nonce"], "deadbeef");
+    }
+
+    #[test]
+    fn hello_ack_json_roundtrip() {
+        let ack = HelloAck {
+            daemon_version: "0.2.0".to_string(),
+            protocol_version: PROTOCOL_VERSION,
+            session_token: "sess-token-abc".to_string(),
+            capabilities: sample_capabilities(),
+        };
+        let bytes = serde_json::to_vec(&ack).unwrap();
+        let back: HelloAck = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(back.daemon_version, ack.daemon_version);
+        assert_eq!(back.session_token, ack.session_token);
+        assert_eq!(
+            back.capabilities.stream_backends,
+            ack.capabilities.stream_backends
+        );
+    }
+
+    #[test]
+    fn capabilities_serde_roundtrip() {
+        let caps = sample_capabilities();
+        let bytes = serde_json::to_vec(&caps).unwrap();
+        let back: Capabilities = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(back.device_model, caps.device_model);
+        assert_eq!(back.jb_prefix, caps.jb_prefix);
+        assert_eq!(back.clipboard, caps.clipboard);
+        assert_eq!(back.stream_backends, caps.stream_backends);
+    }
+
+    #[test]
+    fn keyboard_mode_and_authenticate_payloads() {
+        assert_eq!(encode_keyboard_mode(true), vec![1]);
+        assert_eq!(encode_keyboard_mode(false), vec![0]);
+
+        let token = "session-token-xyz";
+        let mut buf = Vec::new();
+        write_frame(
+            &mut buf,
+            MessageType::Authenticate,
+            CHANNEL_CONTROL,
+            0,
+            token.as_bytes(),
+        )
+        .unwrap();
+        let mut cur = Cursor::new(buf);
+        let f = read_frame(&mut cur).unwrap();
+        assert_eq!(f.message_type(), Some(MessageType::Authenticate));
+        assert_eq!(f.payload, token.as_bytes());
+    }
+
+    /// Mock daemon end of [`handshake`]: HELLO in, HELLO_ACK + read AUTHENTICATE out.
+    struct MockDaemon;
+
+    impl MockDaemon {
+        fn serve(host: &mut (impl Read + Write)) -> Result<(), ProtocolError> {
+            let hello_frame = read_frame(host)?;
+            if hello_frame.message_type() != Some(MessageType::Hello) {
+                return Err(ProtocolError::Unexpected {
+                    got: hello_frame.header.msg_type,
+                    expected: "HELLO",
+                });
+            }
+            let hello: serde_json::Value = serde_json::from_slice(&hello_frame.payload)?;
+            assert_eq!(hello["role"], "host");
+            let ack = HelloAck {
+                daemon_version: "9.9.9".to_string(),
+                protocol_version: PROTOCOL_VERSION,
+                session_token: "mock-session".to_string(),
+                capabilities: sample_capabilities(),
+            };
+            write_frame(
+                host,
+                MessageType::HelloAck,
+                CHANNEL_CONTROL,
+                0,
+                &serde_json::to_vec(&ack)?,
+            )?;
+            let auth = read_frame(host)?;
+            if auth.message_type() != Some(MessageType::Authenticate) {
+                return Err(ProtocolError::Unexpected {
+                    got: auth.header.msg_type,
+                    expected: "AUTHENTICATE",
+                });
+            }
+            assert_eq!(auth.payload, b"mock-session");
+            Ok(())
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn handshake_with_unix_socket() {
+        let (mut host_end, mut client_end) = std::os::unix::net::UnixStream::pair().unwrap();
+        let server = std::thread::spawn(move || MockDaemon::serve(&mut host_end).unwrap());
+        let ack = handshake(&mut client_end, "1.0.0-test").unwrap();
+        assert_eq!(ack.daemon_version, "9.9.9");
+        assert_eq!(ack.session_token, "mock-session");
+        assert_eq!(ack.capabilities.device_model, "iPhone15,3");
+        server.join().unwrap();
+    }
 
     #[test]
     fn frame_roundtrip() {

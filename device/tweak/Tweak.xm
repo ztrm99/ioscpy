@@ -78,9 +78,13 @@ static void onSpringBoardLaunched(CFNotificationCenterRef center, void *observer
         [@"1" writeToFile:marker atomically:YES encoding:NSUTF8StringEncoding error:nil];
 
         // The blocking paste prompt only exists on iOS 16+, so only arm the
-        // suppression there; on iOS 15 it stays inert.
+        // suppression there; on iOS 15 clipboard sync still works but the prompt
+        // cannot be bypassed here (fail-open if hooks break on a future iOS).
         NSOperatingSystemVersion v = [[NSProcessInfo processInfo] operatingSystemVersion];
         gSuppressPasteAlert = (v.majorVersion >= 16);
+        if (!gSuppressPasteAlert) {
+            NSLog(@"[ioscpyhook] cross-app paste prompt bypass unavailable (requires iOS 16+)");
+        }
 
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),

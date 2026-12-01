@@ -1,7 +1,7 @@
 // Hide the on-screen software keyboard system-wide by telling iOS a hardware
 // keyboard is attached. The focused text field stays focused, so the keys we
-// inject still land. It's the same as typing on a Magic Keyboard. iOS 16+ only,
-// a clean no-op anywhere the entry points aren't present.
+// inject still land. iOS 16+ only; fail-open with a log line when unavailable
+// (older iOS, missing GraphicsServices, or unresolved private symbols).
 
 #import <Foundation/Foundation.h>
 
@@ -18,6 +18,9 @@ void IOSPYKeyboardSuppressionInit(void);
 // restore it only un-hides what we hid, so a genuine hardware keyboard is left
 // alone. Call on the main thread.
 void IOSPYSetKeyboardSuppressed(BOOL on);
+
+// YES when GraphicsServices symbols resolved at init (iOS 16+ only).
+BOOL IOSPYKeyboardSuppressionAvailable(void);
 
 #ifdef __cplusplus
 }

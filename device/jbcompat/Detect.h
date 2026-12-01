@@ -27,6 +27,10 @@ NSString *IOSPYDeviceModel(void);
 // Marketing OS version, e.g. "16.7.10".
 NSString *IOSPYSystemVersion(void);
 
+// Major iOS version (e.g. 16 from "16.7.10"). Used for capability flags that
+// depend on private hooks that only exist on recent releases.
+NSInteger IOSPYSystemMajorVersion(void);
+
 #ifdef __cplusplus
 }
 #endif

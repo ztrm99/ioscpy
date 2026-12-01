@@ -279,8 +279,14 @@ NSString *const IOSPYDaemonVersion = @"0.1.5";
         // the per-frame codec flag, so this stays a safe default.
         @"stream_backends": [[IOSPYFrameIngest shared] tweakConnected] ? @[@"h264", @"mjpeg"] : @[],
         @"input_backends": [[IOSPYFrameIngest shared] tweakConnected] ? @[@"iohid"] : @[],
+        // Basic pasteboard sync; does not imply the iOS 16+ cross-app paste prompt is bypassed.
         @"clipboard": @([[IOSPYFrameIngest shared] tweakConnected]),
+        // HID input and KEYBOARD_MODE routing; does not imply software-keyboard hide works.
         @"keyboard": @([[IOSPYFrameIngest shared] tweakConnected]),
+        @"keyboard_suppression": @([[IOSPYFrameIngest shared] tweakConnected] &&
+                                   IOSPYSystemMajorVersion() >= 16),
+        @"clipboard_paste_prompt_bypass": @([[IOSPYFrameIngest shared] tweakConnected] &&
+                                             IOSPYSystemMajorVersion() >= 16),
         @"orientation": @NO,
     };
 }

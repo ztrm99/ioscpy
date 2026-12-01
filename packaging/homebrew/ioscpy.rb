@@ -2,9 +2,7 @@ class Ioscpy < Formula
   desc "Mirror and control a jailbroken iPhone from macOS over USB"
   homepage "https://lautarovculic.com"
   url "https://github.com/lautarovculic/ioscpy/archive/refs/tags/v0.1.5.tar.gz"
-  # TODO(v0.1.5): set to the sha256 of the v0.1.5 tarball, printed by
-  #   curl -fsSL <url above> | shasum -a 256
-  sha256 "PENDING_v0.1.5_TARBALL_SHA256"
+  sha256 "406cd763e1831ffd0827882fffb453deef74af217fa18bf1e40772b5fbf48d2d"
   license "MIT"
   head "https://github.com/lautarovculic/ioscpy.git", branch: "main"
 

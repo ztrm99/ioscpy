@@ -5,7 +5,10 @@
 The device is not visible to usbmux. Verify the cable, unlock the iPhone, accept the
 trust prompt, and confirm that `idevice_id -l` lists the device. ioscpy deduplicates
 the USB and network entries for a single device. If `idevice_id` is not present,
-install the USB tools with `brew install libimobiledevice`.
+install the USB tools: on macOS `brew install libimobiledevice`; on Linux the
+`install.sh` script or your distro packages (`libimobiledevice-utils` on Debian/Ubuntu,
+`libimobiledevice` on Arch); on Windows use the libimobiledevice build you already
+use with other iOS tooling.
 
 ## The device is connected but the daemon does not respond
 
@@ -25,7 +28,8 @@ roothide location.
 ## "couldn't set up the USB link to the iPhone"
 
 `iproxy` failed to establish the forward. Confirm that libimobiledevice is installed
-(`brew install libimobiledevice`) and that no other process holds the port. ioscpy
+(libimobiledevice / `iproxy` on PATH — see above) and that no other process holds the
+port. ioscpy
 selects a free local port automatically, so this condition usually indicates that the
 device has disconnected from the USB bus. Reconnect it.
 
@@ -39,14 +43,15 @@ tap on the screen is required before injected touches are accepted.
 
 ## The host and device report different versions
 
-A version mismatch is resolved by updating both sides: `brew upgrade ioscpy` on the
-Mac, and an update of ioscpy from the Sileo or Zebra repository on the device.
+A version mismatch is resolved by updating both sides: `brew upgrade ioscpy` on
+macOS, rebuild or rerun `install.sh` on Linux, rebuild from `host/` on Windows, and
+an update of ioscpy from the Sileo or Zebra repository on the device.
 
 ## Reading the capability map
 
 ```bash
 ioscpyctl capabilities    # on the device
-ioscpy --debug            # from the Mac
+ioscpy --debug            # from the host
 ```
 
 Both report the layout, prefix, injection framework, and the backends that are live.
